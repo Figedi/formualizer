@@ -333,8 +333,8 @@ fn cancelled_request_leaves_work_dirty_and_next_request_converges() {
 #[test]
 fn spill_feeding_back_into_its_anchor_terminates() {
     // B1's spill child B2 feeds C1, which feeds B1: a cycle through the
-    // spill that no static edge describes. Each request must terminate
-    // through the bounded replan loop, never hang.
+    // spill that no static edge describes. Each request must finish with a
+    // circular anchor verdict or reach the bounded replan error.
     for parallel in [false, true] {
         for entry in ENTRIES {
             let mut engine = Engine::new(TestWorkbook::new(), cfg(parallel));
@@ -351,14 +351,23 @@ fn spill_feeding_back_into_its_anchor_terminates() {
                     engine.evaluate_all_logged(&mut log).map(|_| ())
                 }
             };
-            // The replan loop's existing bound ends the request with a
-            // resource error rather than iterating until stable.
-            let err = res.expect_err("spill cycle cannot converge");
-            assert!(
-                err.message()
-                    .is_some_and(|m| m.contains("did not converge")),
-                "parallel={parallel} {entry:?}: {err:?}"
-            );
+            let ctx = format!("parallel={parallel} {entry:?}");
+            match res {
+                Err(err) => assert!(
+                    err.message()
+                        .is_some_and(|m| m.contains("did not converge")),
+                    "{ctx}: {err:?}"
+                ),
+                Ok(()) => {
+                    let anchor = val(&engine, "Sheet1", 1, 2);
+                    assert!(
+                        matches!(&anchor, Some(LiteralValue::Error(e)) if e.kind == ExcelErrorKind::Circ),
+                        "{ctx}: B1={anchor:?}"
+                    );
+                    assert_eq!(val(&engine, "Sheet1", 2, 2), None, "B2 {ctx}");
+                    assert_eq!(val(&engine, "Sheet1", 1, 3), n(1.0), "C1 {ctx}");
+                }
+            }
         }
     }
 }

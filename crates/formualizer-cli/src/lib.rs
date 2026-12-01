@@ -408,13 +408,67 @@ where
     I: IntoIterator<Item = T>,
     T: Into<OsString> + Clone,
 {
+    run_impl(args, stdout, stderr, cancel, None)
+}
+
+/// Runs the standalone CLI with its linked mimalloc allocator.
+#[cfg(feature = "mimalloc")]
+pub fn run_standalone<I, T>(
+    args: I,
+    stdout: &mut dyn Write,
+    stderr: &mut dyn Write,
+    cancel: Option<CancelToken>,
+) -> i32
+where
+    I: IntoIterator<Item = T>,
+    T: Into<OsString> + Clone,
+{
+    run_impl(
+        args,
+        stdout,
+        stderr,
+        cancel,
+        Some(formualizer_common::allocator::disable_page_purging),
+    )
+}
+
+fn run_impl<I, T>(
+    args: I,
+    stdout: &mut dyn Write,
+    stderr: &mut dyn Write,
+    cancel: Option<CancelToken>,
+    disable_page_purging: Option<fn()>,
+) -> i32
+where
+    I: IntoIterator<Item = T>,
+    T: Into<OsString> + Clone,
+{
+    use clap::{CommandFactory, FromArgMatches};
     let args: Vec<OsString> = args.into_iter().map(Into::into).collect();
     // Even clap failures must have machine-readable output when requested.
     let json_requested = args
         .iter()
         .take_while(|arg| *arg != "--")
         .any(|arg| arg == "--json");
-    let cli = match Cli::try_parse_from(args) {
+    let mut command = Cli::command();
+    if disable_page_purging.is_some() {
+        let flag = clap::Arg::new("no_page_purge")
+            .long("no-page-purge")
+            .action(clap::ArgAction::SetTrue)
+            .help("Retain freed allocator pages until exit for one-off calculations (uses more memory)");
+        command = command.mut_subcommand("recalc", |cmd| cmd.arg(flag));
+    }
+    let cli = match command.try_get_matches_from(args).and_then(|mut matches| {
+        let retain = disable_page_purging.is_some()
+            && matches
+                .subcommand_matches("recalc")
+                .is_some_and(|args| args.get_flag("no_page_purge"));
+        let cli = Cli::from_arg_matches_mut(&mut matches)?;
+        if let Some(disable) = disable_page_purging.filter(|_| retain) {
+            disable();
+        }
+        Ok(cli)
+    }) {
         Ok(cli) => cli,
         Err(error) => {
             use clap::error::ErrorKind;
@@ -642,6 +696,46 @@ mod tests {
             String::from_utf8(out).unwrap(),
             String::from_utf8(err).unwrap(),
         )
+    }
+
+    #[test]
+    fn only_a_valid_opted_in_standalone_command_changes_allocator_policy() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        static CALLS: AtomicUsize = AtomicUsize::new(0);
+        let enable: fn() = || {
+            CALLS.fetch_add(1, Ordering::Relaxed);
+        };
+        let dir = tempfile::tempdir().unwrap();
+        let missing = dir.path().join("missing.xlsx");
+        let input = missing.to_str().unwrap();
+        let invoke = |args: &[&str], policy: Option<fn()>| {
+            run_impl(
+                args.iter().copied(),
+                &mut Vec::new(),
+                &mut Vec::new(),
+                None,
+                policy,
+            )
+        };
+        assert_eq!(invoke(&["fz", "recalc", input], Some(enable)), 1);
+        assert_eq!(
+            invoke(&["fz", "recalc", "--no-page-purge", input], None),
+            64
+        );
+        assert_eq!(
+            invoke(&["fz", "recalc", "--no-page-purge", "--help"], Some(enable)),
+            0
+        );
+        assert_eq!(
+            invoke(&["fz", "recalc", "--no-page-purge"], Some(enable)),
+            64
+        );
+        assert_eq!(CALLS.load(Ordering::Relaxed), 0);
+        assert_eq!(
+            invoke(&["fz", "recalc", "--no-page-purge", input], Some(enable)),
+            1
+        );
+        assert_eq!(CALLS.load(Ordering::Relaxed), 1);
     }
 
     /// A panic on a worker thread, re-raised on the caller with its payload

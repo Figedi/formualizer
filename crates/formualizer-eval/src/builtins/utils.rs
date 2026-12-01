@@ -928,7 +928,7 @@ fn fold_char(ch: char) -> char {
     }
 }
 
-fn text_equal(a: &str, b: &str) -> bool {
+pub(crate) fn text_equal(a: &str, b: &str) -> bool {
     if a.is_ascii() && b.is_ascii() {
         return a.eq_ignore_ascii_case(b);
     }

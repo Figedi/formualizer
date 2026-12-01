@@ -1,5 +1,9 @@
+#[cfg(feature = "mimalloc")]
+#[global_allocator]
+static GLOBAL: formualizer_common::allocator::MiMalloc = formualizer_common::allocator::MiMalloc;
+
 // See Cargo.toml: musl's allocator is pathologically slow for this workload.
-#[cfg(target_env = "musl")]
+#[cfg(all(target_env = "musl", not(feature = "mimalloc")))]
 #[global_allocator]
 static GLOBAL: tikv_jemallocator::Jemalloc = tikv_jemallocator::Jemalloc;
 
@@ -28,7 +32,11 @@ fn main() {
         }
         std::process::exit(1);
     }
-    let code = formualizer_cli::run(
+    #[cfg(not(feature = "mimalloc"))]
+    use formualizer_cli::run;
+    #[cfg(feature = "mimalloc")]
+    use formualizer_cli::run_standalone as run;
+    let code = run(
         std::env::args_os(),
         &mut std::io::stdout().lock(),
         &mut std::io::stderr().lock(),

@@ -13,9 +13,13 @@ categories = ["data-structures"]
 
 [features]
 default = []
+mimalloc = ["dep:mimalloc", "dep:libmimalloc-sys"]
 serde = ["dep:serde"]
 
 [dependencies]
+mimalloc = { version = "0.1.48", optional = true }
+# The option number in the Rust bindings is tied to the bundled mimalloc 2.2.4 ABI.
+libmimalloc-sys = { version = "=0.1.44", features = ["extended"], optional = true }
 chrono = { workspace = true, features = ["serde"] }
 serde = { workspace = true, optional = true, features = ["derive"] }
 

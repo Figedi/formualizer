@@ -54,6 +54,22 @@ Formula results such as `#DIV/0!` are calculations, not command failures. Extern
 - [CLI reference on GitHub](https://github.com/psu3d0/formualizer/blob/main/docs/cli.md) and [eligibility contract](https://github.com/psu3d0/formualizer/blob/main/docs/cache-only-xlsx.md).
 - Embedding: `formualizer_cli::run(args, stdout, stderr, cancel)` returns the exit code without exiting the process or installing signal handlers. Disable default features to drop the SIGINT handler.
 
+## Retain pages for a one-off calculation
+
+Build the standalone executable with mimalloc, then pass `--no-page-purge` to a
+single calculation.
+
+```sh
+cargo install --path crates/formualizer-cli --features mimalloc
+formualizer recalc model.xlsx -o calculated.xlsx --no-page-purge
+```
+
+This flag lets mimalloc reuse freed pages until the command exits. Keeping
+those pages can reduce allocation time and increase peak memory. Omitting
+the flag leaves mimalloc's purge policy alone. The default build keeps its
+usual allocator. Embedded CLI calls, including the Python binding, keep the
+host process's memory policy.
+
 ## License
 
 MIT OR Apache-2.0.
