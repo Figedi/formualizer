@@ -17589,7 +17589,7 @@ where
             .then(|| self.start_virtual_dep_telemetry());
 
         loop {
-            let to_evaluate = self.graph.get_evaluation_vertices();
+            let to_evaluate = self.full_pass_candidates(replan_iterations);
             if to_evaluate.is_empty() {
                 if let Some(t) = telemetry.as_mut()
                     && t.bailout_reason.is_none()
@@ -17711,7 +17711,7 @@ where
             .then(|| self.start_virtual_dep_telemetry());
 
         loop {
-            let to_evaluate = self.graph.get_evaluation_vertices();
+            let to_evaluate = self.full_pass_candidates(replan_iterations);
             if to_evaluate.is_empty() {
                 if let Some(t) = telemetry.as_mut()
                     && t.bailout_reason.is_none()
@@ -19234,7 +19234,7 @@ where
                     .with_message("Evaluation cancelled before scheduling".to_string()));
             }
 
-            let to_evaluate = self.graph.get_evaluation_vertices();
+            let to_evaluate = self.full_pass_candidates(replan_iterations);
             if to_evaluate.is_empty() {
                 if let Some(t) = telemetry.as_mut()
                     && t.bailout_reason.is_none()
@@ -24346,7 +24346,7 @@ where
 
         let result = (|| -> Result<EvalResult, ExcelError> {
             loop {
-                let to_evaluate = self.graph.get_evaluation_vertices();
+                let to_evaluate = self.full_pass_candidates(replan_iterations);
                 if to_evaluate.is_empty() {
                     if let Some(t) = telemetry.as_mut()
                         && t.bailout_reason.is_none()
